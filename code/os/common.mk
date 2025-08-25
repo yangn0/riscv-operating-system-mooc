@@ -11,7 +11,7 @@ CFLAGS += -nostdlib -fno-builtin -g -Wall
 CFLAGS += -march=rv32g -mabi=ilp32
 
 QEMU = qemu-system-riscv32
-QFLAGS = -nographic -smp 1 -machine virt -bios none
+QFLAGS = -cpu rv32,num-pmp-regions=64 -nographic -smp 1 -machine virt -bios none -m 2G
 
 GDB = gdb-multiarch
 CC = ${CROSS_COMPILE}gcc
@@ -56,6 +56,7 @@ ifeq (${USE_LINKER_SCRIPT}, true)
 endif
 	${CC} ${CFLAGS} ${LDFLAGS} -o ${ELF} $^
 	${OBJCOPY} -O binary ${ELF} ${BIN}
+	${OBJDUMP} -D ${ELF} > ${OUTPUT_PATH}/os.dump
 
 ${OUTPUT_PATH}/%.o : %.c
 	${CC} ${DEFS} ${CFLAGS} -c -o $@ $<

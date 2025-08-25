@@ -1,0 +1,43 @@
+{
+    // 使用 IntelliSense 了解相关属性。 
+    // 悬停以查看现有属性的描述。
+    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+
+        {
+            "name": "(gdb) 启动",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "/home/yangn0/riscv-operating-system-mooc/code/os/01-helloRVOS/out/os.elf",
+            // "program": "${workspaceFolder}/bin/baremetal.elf",
+            "args": [],
+            "stopAtEntry": true,
+            "cwd": "${fileDirname}",
+            "environment": [],
+            "miDebuggerServerAddress": "127.0.0.1:1234",
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "miDebuggerPath": "gdb-multiarch",
+            "setupCommands": [
+                {
+                    "description": "为 gdb 启用整齐打印",
+                    "text": "-enable-pretty-printing",
+                    "ignoreFailures": true
+                }, {
+                    "description": "设置十六进制显示",
+                    "text": "set output-radix 16",
+                    "ignoreFailures": false
+                },
+                // {
+                //     "description": "加载符号文件",
+                //     "text": "symbol-file ${workspaceFolder}/bin/baremetal.elf"
+                // },
+                // {
+                //     "text": "add-symbol-file /home/yangn0/bao-demos/wrkdir/srcs/baremetal/build/spike-riscv32/baremetal.elf 0x90000000",
+                //     "ignoreFailures": true
+                // }
+            ]
+        },
+    ]
+}

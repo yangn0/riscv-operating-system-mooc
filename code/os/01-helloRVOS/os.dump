@@ -1,0 +1,1067 @@
+
+out/os.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+80000000 <_start>:
+.endm
+
+	.text
+_start:
+	# park harts with id != 0
+	csrr	t0, mhartid		# read current hart id
+80000000:	f14022f3          	csrr	t0,mhartid
+	mv	tp, t0			# keep CPU's hartid in its tp for later usage.
+80000004:	00028213          	mv	tp,t0
+	bnez	t0, park		# if we're not on the hart 0
+80000008:	12029a63          	bnez	t0,8000013c <park>
+					# we park the hart
+	# Setup stacks, the stack grows from bottom to top, so we put the
+	# stack pointer to the very end of the stack range.
+	slli	t0, t0, 10		# shift left the hart id by 1024
+8000000c:	00a29293          	slli	t0,t0,0xa
+	la	sp, stacks + STACK_SIZE	# set the initial stack pointer
+80000010:	00000117          	auipc	sp,0x0
+80000014:	54010113          	addi	sp,sp,1344 # 80000550 <stacks+0x400>
+					# to the end of the first stack space
+	add	sp, sp, t0		# move the current hart stack pointer
+80000018:	00510133          	add	sp,sp,t0
+					# to its place in the stack space
+
+	la t0, stacks		# t0 points to the start of stacks
+8000001c:	00000297          	auipc	t0,0x0
+80000020:	13428293          	addi	t0,t0,308 # 80000150 <stacks>
+	csrw mscratch, t0
+80000024:	34029073          	csrw	mscratch,t0
+	j	start_kernel		# hart 0 jump to c
+80000028:	1340206f          	j	8000215c <start_kernel>
+
+8000002c <trap_vector>:
+.globl trap_vector
+# the trap vector base address must always be aligned on a 4-byte boundary
+.balign 4
+trap_vector:
+	# save context(registers).
+	csrrw	t6, mscratch, t6	# swap t6 and mscratch
+8000002c:	340f9ff3          	csrrw	t6,mscratch,t6
+	reg_save t6
+80000030:	001fa023          	sw	ra,0(t6)
+80000034:	002fa223          	sw	sp,4(t6)
+80000038:	005fa823          	sw	t0,16(t6)
+8000003c:	006faa23          	sw	t1,20(t6)
+80000040:	007fac23          	sw	t2,24(t6)
+80000044:	008fae23          	sw	s0,28(t6)
+80000048:	029fa023          	sw	s1,32(t6)
+8000004c:	02afa223          	sw	a0,36(t6)
+80000050:	02bfa423          	sw	a1,40(t6)
+80000054:	02cfa623          	sw	a2,44(t6)
+80000058:	02dfa823          	sw	a3,48(t6)
+8000005c:	02efaa23          	sw	a4,52(t6)
+80000060:	02ffac23          	sw	a5,56(t6)
+80000064:	030fae23          	sw	a6,60(t6)
+80000068:	051fa023          	sw	a7,64(t6)
+8000006c:	052fa223          	sw	s2,68(t6)
+80000070:	053fa423          	sw	s3,72(t6)
+80000074:	054fa623          	sw	s4,76(t6)
+80000078:	055fa823          	sw	s5,80(t6)
+8000007c:	056faa23          	sw	s6,84(t6)
+80000080:	057fac23          	sw	s7,88(t6)
+80000084:	058fae23          	sw	s8,92(t6)
+80000088:	079fa023          	sw	s9,96(t6)
+8000008c:	07afa223          	sw	s10,100(t6)
+80000090:	07bfa423          	sw	s11,104(t6)
+80000094:	07cfa623          	sw	t3,108(t6)
+80000098:	07dfa823          	sw	t4,112(t6)
+8000009c:	07efaa23          	sw	t5,116(t6)
+
+	# Save the actual t6 register, which we swapped into
+	# mscratch
+	mv	t5, t6			# t5 points to the context of current task
+800000a0:	000f8f13          	mv	t5,t6
+	csrr	t6, mscratch		# read t6 back from mscratch
+800000a4:	34002ff3          	csrr	t6,mscratch
+	STORE	t6, 30*SIZE_REG(t5)	# save t6 with t5 as base
+800000a8:	07ff2c23          	sw	t6,120(t5)
+
+	# Restore the context pointer into mscratch
+	csrw	mscratch, t5
+800000ac:	340f1073          	csrw	mscratch,t5
+
+	# call the C trap handler in trap.c
+	csrr	a0, mepc
+800000b0:	34102573          	csrr	a0,mepc
+	csrr	a1, mcause
+800000b4:	342025f3          	csrr	a1,mcause
+	call	trap_handler
+800000b8:	2f8020ef          	jal	800023b0 <trap_handler>
+
+	# trap_handler will return the return address via a0.
+	csrw	mepc, a0
+800000bc:	34151073          	csrw	mepc,a0
+
+	# restore context(registers).
+	csrr	t6, mscratch
+800000c0:	34002ff3          	csrr	t6,mscratch
+	reg_restore t6
+800000c4:	000fa083          	lw	ra,0(t6)
+800000c8:	004fa103          	lw	sp,4(t6)
+800000cc:	010fa283          	lw	t0,16(t6)
+800000d0:	014fa303          	lw	t1,20(t6)
+800000d4:	018fa383          	lw	t2,24(t6)
+800000d8:	01cfa403          	lw	s0,28(t6)
+800000dc:	020fa483          	lw	s1,32(t6)
+800000e0:	024fa503          	lw	a0,36(t6)
+800000e4:	028fa583          	lw	a1,40(t6)
+800000e8:	02cfa603          	lw	a2,44(t6)
+800000ec:	030fa683          	lw	a3,48(t6)
+800000f0:	034fa703          	lw	a4,52(t6)
+800000f4:	038fa783          	lw	a5,56(t6)
+800000f8:	03cfa803          	lw	a6,60(t6)
+800000fc:	040fa883          	lw	a7,64(t6)
+80000100:	044fa903          	lw	s2,68(t6)
+80000104:	048fa983          	lw	s3,72(t6)
+80000108:	04cfaa03          	lw	s4,76(t6)
+8000010c:	050faa83          	lw	s5,80(t6)
+80000110:	054fab03          	lw	s6,84(t6)
+80000114:	058fab83          	lw	s7,88(t6)
+80000118:	05cfac03          	lw	s8,92(t6)
+8000011c:	060fac83          	lw	s9,96(t6)
+80000120:	064fad03          	lw	s10,100(t6)
+80000124:	068fad83          	lw	s11,104(t6)
+80000128:	06cfae03          	lw	t3,108(t6)
+8000012c:	070fae83          	lw	t4,112(t6)
+80000130:	074faf03          	lw	t5,116(t6)
+80000134:	078faf83          	lw	t6,120(t6)
+
+	# return to whatever we were doing before trap.
+	mret
+80000138:	30200073          	mret
+
+8000013c <park>:
+
+park:
+	wfi
+8000013c:	10500073          	wfi
+	j	park
+80000140:	ffdff06f          	j	8000013c <park>
+80000144:	00000013          	nop
+80000148:	00000013          	nop
+8000014c:	00000013          	nop
+
+80000150 <stacks>:
+	...
+
+8000215c <start_kernel>:
+extern void trap_init(void);
+
+void smode_code(void);
+
+void start_kernel(void)
+{
+8000215c:	fe010113          	addi	sp,sp,-32
+80002160:	00112e23          	sw	ra,28(sp)
+80002164:	00812c23          	sw	s0,24(sp)
+80002168:	02010413          	addi	s0,sp,32
+	int x,a;
+	trap_init();
+8000216c:	210000ef          	jal	8000237c <trap_init>
+	uart_init();
+80002170:	0c0000ef          	jal	80002230 <uart_init>
+	uart_puts("Hello, PMP!\n");
+80002174:	800037b7          	lui	a5,0x80003
+80002178:	acc78513          	addi	a0,a5,-1332 # 80002acc <panic+0x3c>
+8000217c:	184000ef          	jal	80002300 <uart_puts>
+
+	x = 0x10000FFF >> 2; // address of UART
+80002180:	040007b7          	lui	a5,0x4000
+80002184:	3ff78793          	addi	a5,a5,1023 # 40003ff <STACK_SIZE+0x3ffffff>
+80002188:	fef42623          	sw	a5,-20(s0)
+	asm volatile("csrw pmpaddr0, %0" : : "r" (x));
+8000218c:	fec42783          	lw	a5,-20(s0)
+80002190:	3b079073          	csrw	pmpaddr0,a5
+
+	x = 0x8000FFFF >> 2; // address of code
+80002194:	200047b7          	lui	a5,0x20004
+80002198:	fff78793          	addi	a5,a5,-1 # 20003fff <STACK_SIZE+0x20003bff>
+8000219c:	fef42623          	sw	a5,-20(s0)
+	asm volatile("csrw pmpaddr1, %0" : : "r" (x));
+800021a0:	fec42783          	lw	a5,-20(s0)
+800021a4:	3b179073          	csrw	pmpaddr1,a5
+
+	x= 0x1F << 8 | 0x1F;; // set A=3 X=1 W=1 R=1 for both entry0&entry1
+800021a8:	000027b7          	lui	a5,0x2
+800021ac:	f1f78793          	addi	a5,a5,-225 # 1f1f <STACK_SIZE+0x1b1f>
+800021b0:	fef42623          	sw	a5,-20(s0)
+	asm volatile("csrw pmpcfg0, %0" : : "r" (x));
+800021b4:	fec42783          	lw	a5,-20(s0)
+800021b8:	3a079073          	csrw	pmpcfg0,a5
+
+	/* 设置mstatus，使mret返回到S-mode,且进入smode_code运行 */
+	x= 1 << 11 | 1 << 7;
+800021bc:	000017b7          	lui	a5,0x1
+800021c0:	88078793          	addi	a5,a5,-1920 # 880 <STACK_SIZE+0x480>
+800021c4:	fef42623          	sw	a5,-20(s0)
+	asm volatile("csrw mstatus, %0" : : "r" (x));
+800021c8:	fec42783          	lw	a5,-20(s0)
+800021cc:	30079073          	csrw	mstatus,a5
+	x= smode_code;
+800021d0:	800027b7          	lui	a5,0x80002
+800021d4:	1f078793          	addi	a5,a5,496 # 800021f0 <smode_code>
+800021d8:	fef42623          	sw	a5,-20(s0)
+	asm volatile("csrw mepc, %0" : : "r" (x));
+800021dc:	fec42783          	lw	a5,-20(s0)
+800021e0:	34179073          	csrw	mepc,a5
+	asm volatile("mret");
+800021e4:	30200073          	mret
+	// asm volatile("csrw pmpcfg15, %0" : : "r" (x));
+
+	// a = *(volatile int *)0x90000000; // M-mode下读取0x90000000内容
+	// printf("Read: %lx\n", a); // M-mode下访问UART设备
+
+	while (1) {}; // stop here!
+800021e8:	00000013          	nop
+800021ec:	ffdff06f          	j	800021e8 <start_kernel+0x8c>
+
+800021f0 <smode_code>:
+}
+
+void smode_code(void){
+800021f0:	fe010113          	addi	sp,sp,-32
+800021f4:	00112e23          	sw	ra,28(sp)
+800021f8:	00812c23          	sw	s0,24(sp)
+800021fc:	02010413          	addi	s0,sp,32
+	int a;
+	a = *(int *)0x80000000; // S-mode下读取0x80000000内容
+80002200:	800007b7          	lui	a5,0x80000
+80002204:	0007a783          	lw	a5,0(a5) # 80000000 <_start>
+80002208:	fef42623          	sw	a5,-20(s0)
+	printf("Read: %lx\n", a); // S-mode下访问UART设备
+8000220c:	fec42583          	lw	a1,-20(s0)
+80002210:	800037b7          	lui	a5,0x80003
+80002214:	adc78513          	addi	a0,a5,-1316 # 80002adc <panic+0x4c>
+80002218:	005000ef          	jal	80002a1c <printf>
+	uart_puts("Hello, S-mode!\n");
+8000221c:	800037b7          	lui	a5,0x80003
+80002220:	ae878513          	addi	a0,a5,-1304 # 80002ae8 <panic+0x58>
+80002224:	0dc000ef          	jal	80002300 <uart_puts>
+	while(1){}
+80002228:	00000013          	nop
+8000222c:	ffdff06f          	j	80002228 <smode_code+0x38>
+
+80002230 <uart_init>:
+
+#define uart_read_reg(reg) (*(UART_REG(reg)))
+#define uart_write_reg(reg, v) (*(UART_REG(reg)) = (v))
+
+void uart_init()
+{
+80002230:	fe010113          	addi	sp,sp,-32
+80002234:	00812e23          	sw	s0,28(sp)
+80002238:	02010413          	addi	s0,sp,32
+	/* disable interrupts. */
+	uart_write_reg(IER, 0x00);
+8000223c:	100007b7          	lui	a5,0x10000
+80002240:	00178793          	addi	a5,a5,1 # 10000001 <STACK_SIZE+0xffffc01>
+80002244:	00078023          	sb	zero,0(a5)
+	 * We use 38.4K when 1.8432 MHZ crystal, so the corresponding value is 3.
+	 * And due to the divisor register is two bytes (16 bits), so we need to
+	 * split the value of 3(0x0003) into two bytes, DLL stores the low byte,
+	 * DLM stores the high byte.
+	 */
+	uint8_t lcr = uart_read_reg(LCR);
+80002248:	100007b7          	lui	a5,0x10000
+8000224c:	00378793          	addi	a5,a5,3 # 10000003 <STACK_SIZE+0xffffc03>
+80002250:	0007c783          	lbu	a5,0(a5)
+80002254:	fef407a3          	sb	a5,-17(s0)
+	uart_write_reg(LCR, lcr | (1 << 7));
+80002258:	100007b7          	lui	a5,0x10000
+8000225c:	00378793          	addi	a5,a5,3 # 10000003 <STACK_SIZE+0xffffc03>
+80002260:	fef44703          	lbu	a4,-17(s0)
+80002264:	f8076713          	ori	a4,a4,-128
+80002268:	0ff77713          	zext.b	a4,a4
+8000226c:	00e78023          	sb	a4,0(a5)
+	uart_write_reg(DLL, 0x03);
+80002270:	100007b7          	lui	a5,0x10000
+80002274:	00300713          	li	a4,3
+80002278:	00e78023          	sb	a4,0(a5) # 10000000 <STACK_SIZE+0xffffc00>
+	uart_write_reg(DLM, 0x00);
+8000227c:	100007b7          	lui	a5,0x10000
+80002280:	00178793          	addi	a5,a5,1 # 10000001 <STACK_SIZE+0xffffc01>
+80002284:	00078023          	sb	zero,0(a5)
+	 * - number of stop bits：1 bit when word length is 8 bits
+	 * - no parity
+	 * - no break control
+	 * - disabled baud latch
+	 */
+	lcr = 0;
+80002288:	fe0407a3          	sb	zero,-17(s0)
+	uart_write_reg(LCR, lcr | (3 << 0));
+8000228c:	100007b7          	lui	a5,0x10000
+80002290:	00378793          	addi	a5,a5,3 # 10000003 <STACK_SIZE+0xffffc03>
+80002294:	fef44703          	lbu	a4,-17(s0)
+80002298:	00376713          	ori	a4,a4,3
+8000229c:	0ff77713          	zext.b	a4,a4
+800022a0:	00e78023          	sb	a4,0(a5)
+}
+800022a4:	00000013          	nop
+800022a8:	01c12403          	lw	s0,28(sp)
+800022ac:	02010113          	addi	sp,sp,32
+800022b0:	00008067          	ret
+
+800022b4 <uart_putc>:
+
+int uart_putc(char ch)
+{
+800022b4:	fe010113          	addi	sp,sp,-32
+800022b8:	00812e23          	sw	s0,28(sp)
+800022bc:	02010413          	addi	s0,sp,32
+800022c0:	00050793          	mv	a5,a0
+800022c4:	fef407a3          	sb	a5,-17(s0)
+	while ((uart_read_reg(LSR) & LSR_TX_IDLE) == 0);
+800022c8:	00000013          	nop
+800022cc:	100007b7          	lui	a5,0x10000
+800022d0:	00578793          	addi	a5,a5,5 # 10000005 <STACK_SIZE+0xffffc05>
+800022d4:	0007c783          	lbu	a5,0(a5)
+800022d8:	0ff7f793          	zext.b	a5,a5
+800022dc:	0207f793          	andi	a5,a5,32
+800022e0:	fe0786e3          	beqz	a5,800022cc <uart_putc+0x18>
+	return uart_write_reg(THR, ch);
+800022e4:	10000737          	lui	a4,0x10000
+800022e8:	fef44783          	lbu	a5,-17(s0)
+800022ec:	00f70023          	sb	a5,0(a4) # 10000000 <STACK_SIZE+0xffffc00>
+}
+800022f0:	00078513          	mv	a0,a5
+800022f4:	01c12403          	lw	s0,28(sp)
+800022f8:	02010113          	addi	sp,sp,32
+800022fc:	00008067          	ret
+
+80002300 <uart_puts>:
+
+void uart_puts(char *s)
+{
+80002300:	fe010113          	addi	sp,sp,-32
+80002304:	00112e23          	sw	ra,28(sp)
+80002308:	00812c23          	sw	s0,24(sp)
+8000230c:	02010413          	addi	s0,sp,32
+80002310:	fea42623          	sw	a0,-20(s0)
+	while (*s) {
+80002314:	01c0006f          	j	80002330 <uart_puts+0x30>
+		uart_putc(*s++);
+80002318:	fec42783          	lw	a5,-20(s0)
+8000231c:	00178713          	addi	a4,a5,1
+80002320:	fee42623          	sw	a4,-20(s0)
+80002324:	0007c783          	lbu	a5,0(a5)
+80002328:	00078513          	mv	a0,a5
+8000232c:	f89ff0ef          	jal	800022b4 <uart_putc>
+	while (*s) {
+80002330:	fec42783          	lw	a5,-20(s0)
+80002334:	0007c783          	lbu	a5,0(a5)
+80002338:	fe0790e3          	bnez	a5,80002318 <uart_puts+0x18>
+	}
+}
+8000233c:	00000013          	nop
+80002340:	00000013          	nop
+80002344:	01c12083          	lw	ra,28(sp)
+80002348:	01812403          	lw	s0,24(sp)
+8000234c:	02010113          	addi	sp,sp,32
+80002350:	00008067          	ret
+
+80002354 <w_mtvec>:
+extern void trap_vector(void);
+extern int printf(const char* s, ...);
+
+/* Machine-mode interrupt vector */
+static inline void w_mtvec(reg_t x)
+{
+80002354:	fe010113          	addi	sp,sp,-32
+80002358:	00812e23          	sw	s0,28(sp)
+8000235c:	02010413          	addi	s0,sp,32
+80002360:	fea42623          	sw	a0,-20(s0)
+	asm volatile("csrw mtvec, %0" : : "r" (x));
+80002364:	fec42783          	lw	a5,-20(s0)
+80002368:	30579073          	csrw	mtvec,a5
+}
+8000236c:	00000013          	nop
+80002370:	01c12403          	lw	s0,28(sp)
+80002374:	02010113          	addi	sp,sp,32
+80002378:	00008067          	ret
+
+8000237c <trap_init>:
+
+void trap_init()
+{
+8000237c:	ff010113          	addi	sp,sp,-16
+80002380:	00112623          	sw	ra,12(sp)
+80002384:	00812423          	sw	s0,8(sp)
+80002388:	01010413          	addi	s0,sp,16
+	/*
+	 * set the trap-vector base-address for machine-mode
+	 */
+	w_mtvec((reg_t)trap_vector);
+8000238c:	800007b7          	lui	a5,0x80000
+80002390:	02c78793          	addi	a5,a5,44 # 8000002c <trap_vector>
+80002394:	00078513          	mv	a0,a5
+80002398:	fbdff0ef          	jal	80002354 <w_mtvec>
+}
+8000239c:	00000013          	nop
+800023a0:	00c12083          	lw	ra,12(sp)
+800023a4:	00812403          	lw	s0,8(sp)
+800023a8:	01010113          	addi	sp,sp,16
+800023ac:	00008067          	ret
+
+800023b0 <trap_handler>:
+#define MCAUSE_MASK_INTERRUPT	(reg_t)0x80000000
+#define MCAUSE_MASK_ECODE	(reg_t)0x7FFFFFFF
+
+reg_t trap_handler(reg_t epc, reg_t cause)
+{
+800023b0:	fd010113          	addi	sp,sp,-48
+800023b4:	02112623          	sw	ra,44(sp)
+800023b8:	02812423          	sw	s0,40(sp)
+800023bc:	03010413          	addi	s0,sp,48
+800023c0:	fca42e23          	sw	a0,-36(s0)
+800023c4:	fcb42c23          	sw	a1,-40(s0)
+	reg_t return_pc = epc;
+800023c8:	fdc42783          	lw	a5,-36(s0)
+800023cc:	fef42623          	sw	a5,-20(s0)
+	reg_t cause_code = cause & MCAUSE_MASK_ECODE;
+800023d0:	fd842703          	lw	a4,-40(s0)
+800023d4:	800007b7          	lui	a5,0x80000
+800023d8:	fff78793          	addi	a5,a5,-1 # 7fffffff <STACK_SIZE+0x7ffffbff>
+800023dc:	00f777b3          	and	a5,a4,a5
+800023e0:	fef42423          	sw	a5,-24(s0)
+	
+	if (cause & MCAUSE_MASK_INTERRUPT) {
+800023e4:	fd842783          	lw	a5,-40(s0)
+800023e8:	0607de63          	bgez	a5,80002464 <trap_handler+0xb4>
+		/* Asynchronous trap - interrupt */
+		switch (cause_code) {
+800023ec:	fe842703          	lw	a4,-24(s0)
+800023f0:	00b00793          	li	a5,11
+800023f4:	04f70663          	beq	a4,a5,80002440 <trap_handler+0x90>
+800023f8:	fe842703          	lw	a4,-24(s0)
+800023fc:	00b00793          	li	a5,11
+80002400:	04e7e863          	bltu	a5,a4,80002450 <trap_handler+0xa0>
+80002404:	fe842703          	lw	a4,-24(s0)
+80002408:	00300793          	li	a5,3
+8000240c:	00f70a63          	beq	a4,a5,80002420 <trap_handler+0x70>
+80002410:	fe842703          	lw	a4,-24(s0)
+80002414:	00700793          	li	a5,7
+80002418:	00f70c63          	beq	a4,a5,80002430 <trap_handler+0x80>
+8000241c:	0340006f          	j	80002450 <trap_handler+0xa0>
+		case 3:
+			uart_puts("software interruption!\n");
+80002420:	800037b7          	lui	a5,0x80003
+80002424:	af878513          	addi	a0,a5,-1288 # 80002af8 <panic+0x68>
+80002428:	ed9ff0ef          	jal	80002300 <uart_puts>
+			break;
+8000242c:	0640006f          	j	80002490 <trap_handler+0xe0>
+		case 7:
+			uart_puts("timer interruption!\n");
+80002430:	800037b7          	lui	a5,0x80003
+80002434:	b1078513          	addi	a0,a5,-1264 # 80002b10 <panic+0x80>
+80002438:	ec9ff0ef          	jal	80002300 <uart_puts>
+			break;
+8000243c:	0540006f          	j	80002490 <trap_handler+0xe0>
+		case 11:
+			uart_puts("external interruption!\n");
+80002440:	800037b7          	lui	a5,0x80003
+80002444:	b2878513          	addi	a0,a5,-1240 # 80002b28 <panic+0x98>
+80002448:	eb9ff0ef          	jal	80002300 <uart_puts>
+			break;
+8000244c:	0440006f          	j	80002490 <trap_handler+0xe0>
+		default:
+			printf("Unknown async exception! Code = %ld\n", cause_code);
+80002450:	fe842583          	lw	a1,-24(s0)
+80002454:	800037b7          	lui	a5,0x80003
+80002458:	b4078513          	addi	a0,a5,-1216 # 80002b40 <panic+0xb0>
+8000245c:	5c0000ef          	jal	80002a1c <printf>
+			break;
+80002460:	0300006f          	j	80002490 <trap_handler+0xe0>
+		}
+	} else {
+		/* Synchronous trap - exception */
+		printf("Sync exceptions! Code = %ld\n", cause_code);
+80002464:	fe842583          	lw	a1,-24(s0)
+80002468:	800037b7          	lui	a5,0x80003
+8000246c:	b6878513          	addi	a0,a5,-1176 # 80002b68 <panic+0xd8>
+80002470:	5ac000ef          	jal	80002a1c <printf>
+		printf("mepc = %lx\n", epc);
+80002474:	fdc42583          	lw	a1,-36(s0)
+80002478:	800037b7          	lui	a5,0x80003
+8000247c:	b8878513          	addi	a0,a5,-1144 # 80002b88 <panic+0xf8>
+80002480:	59c000ef          	jal	80002a1c <printf>
+		panic("OOPS! What can I do!");
+80002484:	800037b7          	lui	a5,0x80003
+80002488:	b9478513          	addi	a0,a5,-1132 # 80002b94 <panic+0x104>
+8000248c:	604000ef          	jal	80002a90 <panic>
+		//return_pc += 4;
+	}
+
+	return return_pc;
+80002490:	fec42783          	lw	a5,-20(s0)
+}
+80002494:	00078513          	mv	a0,a5
+80002498:	02c12083          	lw	ra,44(sp)
+8000249c:	02812403          	lw	s0,40(sp)
+800024a0:	03010113          	addi	sp,sp,48
+800024a4:	00008067          	ret
+
+800024a8 <trap_test>:
+
+void trap_test()
+{
+800024a8:	ff010113          	addi	sp,sp,-16
+800024ac:	00112623          	sw	ra,12(sp)
+800024b0:	00812423          	sw	s0,8(sp)
+800024b4:	01010413          	addi	s0,sp,16
+	/*
+	 * Synchronous exception code = 7
+	 * Store/AMO access fault
+	 */
+	*(int *)0x00000000 = 100;
+800024b8:	00000713          	li	a4,0
+800024bc:	06400793          	li	a5,100
+800024c0:	00f72023          	sw	a5,0(a4)
+	 * Synchronous exception code = 5
+	 * Load access fault
+	 */
+	//int a = *(int *)0x00000000;
+
+	uart_puts("Yeah! I'm return back from trap!\n");
+800024c4:	800037b7          	lui	a5,0x80003
+800024c8:	bac78513          	addi	a0,a5,-1108 # 80002bac <panic+0x11c>
+800024cc:	e35ff0ef          	jal	80002300 <uart_puts>
+}
+800024d0:	00000013          	nop
+800024d4:	00c12083          	lw	ra,12(sp)
+800024d8:	00812403          	lw	s0,8(sp)
+800024dc:	01010113          	addi	sp,sp,16
+800024e0:	00008067          	ret
+
+800024e4 <_vsnprintf>:
+/*
+ * ref: https://github.com/cccriscv/mini-riscv-os/blob/master/05-Preemptive/lib.c
+ */
+
+static int _vsnprintf(char * out, size_t n, const char* s, va_list vl)
+{
+800024e4:	fb010113          	addi	sp,sp,-80
+800024e8:	04812623          	sw	s0,76(sp)
+800024ec:	05010413          	addi	s0,sp,80
+800024f0:	faa42e23          	sw	a0,-68(s0)
+800024f4:	fab42c23          	sw	a1,-72(s0)
+800024f8:	fac42a23          	sw	a2,-76(s0)
+800024fc:	fad42823          	sw	a3,-80(s0)
+	int format = 0;
+80002500:	fe042623          	sw	zero,-20(s0)
+	int longarg = 0;
+80002504:	fe042423          	sw	zero,-24(s0)
+	size_t pos = 0;
+80002508:	fe042223          	sw	zero,-28(s0)
+	for (; *s; s++) {
+8000250c:	4080006f          	j	80002914 <_vsnprintf+0x430>
+		if (format) {
+80002510:	fec42783          	lw	a5,-20(s0)
+80002514:	38078c63          	beqz	a5,800028ac <_vsnprintf+0x3c8>
+			switch(*s) {
+80002518:	fb442783          	lw	a5,-76(s0)
+8000251c:	0007c783          	lbu	a5,0(a5)
+80002520:	f9d78793          	addi	a5,a5,-99
+80002524:	01500713          	li	a4,21
+80002528:	3cf76e63          	bltu	a4,a5,80002904 <_vsnprintf+0x420>
+8000252c:	00279713          	slli	a4,a5,0x2
+80002530:	800037b7          	lui	a5,0x80003
+80002534:	bd078793          	addi	a5,a5,-1072 # 80002bd0 <panic+0x140>
+80002538:	00f707b3          	add	a5,a4,a5
+8000253c:	0007a783          	lw	a5,0(a5)
+80002540:	00078067          	jr	a5
+			case 'l': {
+				longarg = 1;
+80002544:	00100793          	li	a5,1
+80002548:	fef42423          	sw	a5,-24(s0)
+				break;
+8000254c:	3bc0006f          	j	80002908 <_vsnprintf+0x424>
+			}
+			case 'p': {
+				longarg = 1;
+80002550:	00100793          	li	a5,1
+80002554:	fef42423          	sw	a5,-24(s0)
+				if (out && pos < n) {
+80002558:	fbc42783          	lw	a5,-68(s0)
+8000255c:	02078263          	beqz	a5,80002580 <_vsnprintf+0x9c>
+80002560:	fe442703          	lw	a4,-28(s0)
+80002564:	fb842783          	lw	a5,-72(s0)
+80002568:	00f77c63          	bgeu	a4,a5,80002580 <_vsnprintf+0x9c>
+					out[pos] = '0';
+8000256c:	fbc42703          	lw	a4,-68(s0)
+80002570:	fe442783          	lw	a5,-28(s0)
+80002574:	00f707b3          	add	a5,a4,a5
+80002578:	03000713          	li	a4,48
+8000257c:	00e78023          	sb	a4,0(a5)
+				}
+				pos++;
+80002580:	fe442783          	lw	a5,-28(s0)
+80002584:	00178793          	addi	a5,a5,1
+80002588:	fef42223          	sw	a5,-28(s0)
+				if (out && pos < n) {
+8000258c:	fbc42783          	lw	a5,-68(s0)
+80002590:	02078263          	beqz	a5,800025b4 <_vsnprintf+0xd0>
+80002594:	fe442703          	lw	a4,-28(s0)
+80002598:	fb842783          	lw	a5,-72(s0)
+8000259c:	00f77c63          	bgeu	a4,a5,800025b4 <_vsnprintf+0xd0>
+					out[pos] = 'x';
+800025a0:	fbc42703          	lw	a4,-68(s0)
+800025a4:	fe442783          	lw	a5,-28(s0)
+800025a8:	00f707b3          	add	a5,a4,a5
+800025ac:	07800713          	li	a4,120
+800025b0:	00e78023          	sb	a4,0(a5)
+				}
+				pos++;
+800025b4:	fe442783          	lw	a5,-28(s0)
+800025b8:	00178793          	addi	a5,a5,1
+800025bc:	fef42223          	sw	a5,-28(s0)
+			}
+			case 'x': {
+				long num = longarg ? va_arg(vl, long) : va_arg(vl, int);
+800025c0:	fe842783          	lw	a5,-24(s0)
+800025c4:	00078c63          	beqz	a5,800025dc <_vsnprintf+0xf8>
+800025c8:	fb042783          	lw	a5,-80(s0)
+800025cc:	00478713          	addi	a4,a5,4
+800025d0:	fae42823          	sw	a4,-80(s0)
+800025d4:	0007a783          	lw	a5,0(a5)
+800025d8:	0140006f          	j	800025ec <_vsnprintf+0x108>
+800025dc:	fb042783          	lw	a5,-80(s0)
+800025e0:	00478713          	addi	a4,a5,4
+800025e4:	fae42823          	sw	a4,-80(s0)
+800025e8:	0007a783          	lw	a5,0(a5)
+800025ec:	fcf42423          	sw	a5,-56(s0)
+				int hexdigits = 2*(longarg ? sizeof(long) : sizeof(int))-1;
+800025f0:	00700793          	li	a5,7
+800025f4:	fcf42223          	sw	a5,-60(s0)
+				for(int i = hexdigits; i >= 0; i--) {
+800025f8:	fc442783          	lw	a5,-60(s0)
+800025fc:	fef42023          	sw	a5,-32(s0)
+80002600:	0880006f          	j	80002688 <_vsnprintf+0x1a4>
+					int d = (num >> (4*i)) & 0xF;
+80002604:	fe042783          	lw	a5,-32(s0)
+80002608:	00279793          	slli	a5,a5,0x2
+8000260c:	fc842703          	lw	a4,-56(s0)
+80002610:	40f757b3          	sra	a5,a4,a5
+80002614:	00f7f793          	andi	a5,a5,15
+80002618:	fcf42023          	sw	a5,-64(s0)
+					if (out && pos < n) {
+8000261c:	fbc42783          	lw	a5,-68(s0)
+80002620:	04078863          	beqz	a5,80002670 <_vsnprintf+0x18c>
+80002624:	fe442703          	lw	a4,-28(s0)
+80002628:	fb842783          	lw	a5,-72(s0)
+8000262c:	04f77263          	bgeu	a4,a5,80002670 <_vsnprintf+0x18c>
+						out[pos] = (d < 10 ? '0'+d : 'a'+d-10);
+80002630:	fc042703          	lw	a4,-64(s0)
+80002634:	00900793          	li	a5,9
+80002638:	00e7cc63          	blt	a5,a4,80002650 <_vsnprintf+0x16c>
+8000263c:	fc042783          	lw	a5,-64(s0)
+80002640:	0ff7f793          	zext.b	a5,a5
+80002644:	03078793          	addi	a5,a5,48
+80002648:	0ff7f793          	zext.b	a5,a5
+8000264c:	0140006f          	j	80002660 <_vsnprintf+0x17c>
+80002650:	fc042783          	lw	a5,-64(s0)
+80002654:	0ff7f793          	zext.b	a5,a5
+80002658:	05778793          	addi	a5,a5,87
+8000265c:	0ff7f793          	zext.b	a5,a5
+80002660:	fbc42683          	lw	a3,-68(s0)
+80002664:	fe442703          	lw	a4,-28(s0)
+80002668:	00e68733          	add	a4,a3,a4
+8000266c:	00f70023          	sb	a5,0(a4)
+					}
+					pos++;
+80002670:	fe442783          	lw	a5,-28(s0)
+80002674:	00178793          	addi	a5,a5,1
+80002678:	fef42223          	sw	a5,-28(s0)
+				for(int i = hexdigits; i >= 0; i--) {
+8000267c:	fe042783          	lw	a5,-32(s0)
+80002680:	fff78793          	addi	a5,a5,-1
+80002684:	fef42023          	sw	a5,-32(s0)
+80002688:	fe042783          	lw	a5,-32(s0)
+8000268c:	f607dce3          	bgez	a5,80002604 <_vsnprintf+0x120>
+				}
+				longarg = 0;
+80002690:	fe042423          	sw	zero,-24(s0)
+				format = 0;
+80002694:	fe042623          	sw	zero,-20(s0)
+				break;
+80002698:	2700006f          	j	80002908 <_vsnprintf+0x424>
+			}
+			case 'd': {
+				long num = longarg ? va_arg(vl, long) : va_arg(vl, int);
+8000269c:	fe842783          	lw	a5,-24(s0)
+800026a0:	00078c63          	beqz	a5,800026b8 <_vsnprintf+0x1d4>
+800026a4:	fb042783          	lw	a5,-80(s0)
+800026a8:	00478713          	addi	a4,a5,4
+800026ac:	fae42823          	sw	a4,-80(s0)
+800026b0:	0007a783          	lw	a5,0(a5)
+800026b4:	0140006f          	j	800026c8 <_vsnprintf+0x1e4>
+800026b8:	fb042783          	lw	a5,-80(s0)
+800026bc:	00478713          	addi	a4,a5,4
+800026c0:	fae42823          	sw	a4,-80(s0)
+800026c4:	0007a783          	lw	a5,0(a5)
+800026c8:	fcf42e23          	sw	a5,-36(s0)
+				if (num < 0) {
+800026cc:	fdc42783          	lw	a5,-36(s0)
+800026d0:	0407d263          	bgez	a5,80002714 <_vsnprintf+0x230>
+					num = -num;
+800026d4:	fdc42783          	lw	a5,-36(s0)
+800026d8:	40f007b3          	neg	a5,a5
+800026dc:	fcf42e23          	sw	a5,-36(s0)
+					if (out && pos < n) {
+800026e0:	fbc42783          	lw	a5,-68(s0)
+800026e4:	02078263          	beqz	a5,80002708 <_vsnprintf+0x224>
+800026e8:	fe442703          	lw	a4,-28(s0)
+800026ec:	fb842783          	lw	a5,-72(s0)
+800026f0:	00f77c63          	bgeu	a4,a5,80002708 <_vsnprintf+0x224>
+						out[pos] = '-';
+800026f4:	fbc42703          	lw	a4,-68(s0)
+800026f8:	fe442783          	lw	a5,-28(s0)
+800026fc:	00f707b3          	add	a5,a4,a5
+80002700:	02d00713          	li	a4,45
+80002704:	00e78023          	sb	a4,0(a5)
+					}
+					pos++;
+80002708:	fe442783          	lw	a5,-28(s0)
+8000270c:	00178793          	addi	a5,a5,1
+80002710:	fef42223          	sw	a5,-28(s0)
+				}
+				long digits = 1;
+80002714:	00100793          	li	a5,1
+80002718:	fcf42c23          	sw	a5,-40(s0)
+				for (long nn = num; nn /= 10; digits++);
+8000271c:	fdc42783          	lw	a5,-36(s0)
+80002720:	fcf42a23          	sw	a5,-44(s0)
+80002724:	0100006f          	j	80002734 <_vsnprintf+0x250>
+80002728:	fd842783          	lw	a5,-40(s0)
+8000272c:	00178793          	addi	a5,a5,1
+80002730:	fcf42c23          	sw	a5,-40(s0)
+80002734:	fd442703          	lw	a4,-44(s0)
+80002738:	00a00793          	li	a5,10
+8000273c:	02f747b3          	div	a5,a4,a5
+80002740:	fcf42a23          	sw	a5,-44(s0)
+80002744:	fd442783          	lw	a5,-44(s0)
+80002748:	fe0790e3          	bnez	a5,80002728 <_vsnprintf+0x244>
+				for (int i = digits-1; i >= 0; i--) {
+8000274c:	fd842783          	lw	a5,-40(s0)
+80002750:	fff78793          	addi	a5,a5,-1
+80002754:	fcf42823          	sw	a5,-48(s0)
+80002758:	06c0006f          	j	800027c4 <_vsnprintf+0x2e0>
+					if (out && pos + i < n) {
+8000275c:	fbc42783          	lw	a5,-68(s0)
+80002760:	04078463          	beqz	a5,800027a8 <_vsnprintf+0x2c4>
+80002764:	fd042703          	lw	a4,-48(s0)
+80002768:	fe442783          	lw	a5,-28(s0)
+8000276c:	00f707b3          	add	a5,a4,a5
+80002770:	fb842703          	lw	a4,-72(s0)
+80002774:	02e7fa63          	bgeu	a5,a4,800027a8 <_vsnprintf+0x2c4>
+						out[pos + i] = '0' + (num % 10);
+80002778:	fdc42703          	lw	a4,-36(s0)
+8000277c:	00a00793          	li	a5,10
+80002780:	02f767b3          	rem	a5,a4,a5
+80002784:	0ff7f713          	zext.b	a4,a5
+80002788:	fd042683          	lw	a3,-48(s0)
+8000278c:	fe442783          	lw	a5,-28(s0)
+80002790:	00f687b3          	add	a5,a3,a5
+80002794:	fbc42683          	lw	a3,-68(s0)
+80002798:	00f687b3          	add	a5,a3,a5
+8000279c:	03070713          	addi	a4,a4,48
+800027a0:	0ff77713          	zext.b	a4,a4
+800027a4:	00e78023          	sb	a4,0(a5)
+					}
+					num /= 10;
+800027a8:	fdc42703          	lw	a4,-36(s0)
+800027ac:	00a00793          	li	a5,10
+800027b0:	02f747b3          	div	a5,a4,a5
+800027b4:	fcf42e23          	sw	a5,-36(s0)
+				for (int i = digits-1; i >= 0; i--) {
+800027b8:	fd042783          	lw	a5,-48(s0)
+800027bc:	fff78793          	addi	a5,a5,-1
+800027c0:	fcf42823          	sw	a5,-48(s0)
+800027c4:	fd042783          	lw	a5,-48(s0)
+800027c8:	f807dae3          	bgez	a5,8000275c <_vsnprintf+0x278>
+				}
+				pos += digits;
+800027cc:	fd842783          	lw	a5,-40(s0)
+800027d0:	fe442703          	lw	a4,-28(s0)
+800027d4:	00f707b3          	add	a5,a4,a5
+800027d8:	fef42223          	sw	a5,-28(s0)
+				longarg = 0;
+800027dc:	fe042423          	sw	zero,-24(s0)
+				format = 0;
+800027e0:	fe042623          	sw	zero,-20(s0)
+				break;
+800027e4:	1240006f          	j	80002908 <_vsnprintf+0x424>
+			}
+			case 's': {
+				const char* s2 = va_arg(vl, const char*);
+800027e8:	fb042783          	lw	a5,-80(s0)
+800027ec:	00478713          	addi	a4,a5,4
+800027f0:	fae42823          	sw	a4,-80(s0)
+800027f4:	0007a783          	lw	a5,0(a5)
+800027f8:	fcf42623          	sw	a5,-52(s0)
+				while (*s2) {
+800027fc:	0480006f          	j	80002844 <_vsnprintf+0x360>
+					if (out && pos < n) {
+80002800:	fbc42783          	lw	a5,-68(s0)
+80002804:	02078463          	beqz	a5,8000282c <_vsnprintf+0x348>
+80002808:	fe442703          	lw	a4,-28(s0)
+8000280c:	fb842783          	lw	a5,-72(s0)
+80002810:	00f77e63          	bgeu	a4,a5,8000282c <_vsnprintf+0x348>
+						out[pos] = *s2;
+80002814:	fbc42703          	lw	a4,-68(s0)
+80002818:	fe442783          	lw	a5,-28(s0)
+8000281c:	00f707b3          	add	a5,a4,a5
+80002820:	fcc42703          	lw	a4,-52(s0)
+80002824:	00074703          	lbu	a4,0(a4)
+80002828:	00e78023          	sb	a4,0(a5)
+					}
+					pos++;
+8000282c:	fe442783          	lw	a5,-28(s0)
+80002830:	00178793          	addi	a5,a5,1
+80002834:	fef42223          	sw	a5,-28(s0)
+					s2++;
+80002838:	fcc42783          	lw	a5,-52(s0)
+8000283c:	00178793          	addi	a5,a5,1
+80002840:	fcf42623          	sw	a5,-52(s0)
+				while (*s2) {
+80002844:	fcc42783          	lw	a5,-52(s0)
+80002848:	0007c783          	lbu	a5,0(a5)
+8000284c:	fa079ae3          	bnez	a5,80002800 <_vsnprintf+0x31c>
+				}
+				longarg = 0;
+80002850:	fe042423          	sw	zero,-24(s0)
+				format = 0;
+80002854:	fe042623          	sw	zero,-20(s0)
+				break;
+80002858:	0b00006f          	j	80002908 <_vsnprintf+0x424>
+			}
+			case 'c': {
+				if (out && pos < n) {
+8000285c:	fbc42783          	lw	a5,-68(s0)
+80002860:	02078a63          	beqz	a5,80002894 <_vsnprintf+0x3b0>
+80002864:	fe442703          	lw	a4,-28(s0)
+80002868:	fb842783          	lw	a5,-72(s0)
+8000286c:	02f77463          	bgeu	a4,a5,80002894 <_vsnprintf+0x3b0>
+					out[pos] = (char)va_arg(vl,int);
+80002870:	fb042783          	lw	a5,-80(s0)
+80002874:	00478713          	addi	a4,a5,4
+80002878:	fae42823          	sw	a4,-80(s0)
+8000287c:	0007a683          	lw	a3,0(a5)
+80002880:	fbc42703          	lw	a4,-68(s0)
+80002884:	fe442783          	lw	a5,-28(s0)
+80002888:	00f707b3          	add	a5,a4,a5
+8000288c:	0ff6f713          	zext.b	a4,a3
+80002890:	00e78023          	sb	a4,0(a5)
+				}
+				pos++;
+80002894:	fe442783          	lw	a5,-28(s0)
+80002898:	00178793          	addi	a5,a5,1
+8000289c:	fef42223          	sw	a5,-28(s0)
+				longarg = 0;
+800028a0:	fe042423          	sw	zero,-24(s0)
+				format = 0;
+800028a4:	fe042623          	sw	zero,-20(s0)
+				break;
+800028a8:	0600006f          	j	80002908 <_vsnprintf+0x424>
+			}
+			default:
+				break;
+			}
+		} else if (*s == '%') {
+800028ac:	fb442783          	lw	a5,-76(s0)
+800028b0:	0007c703          	lbu	a4,0(a5)
+800028b4:	02500793          	li	a5,37
+800028b8:	00f71863          	bne	a4,a5,800028c8 <_vsnprintf+0x3e4>
+			format = 1;
+800028bc:	00100793          	li	a5,1
+800028c0:	fef42623          	sw	a5,-20(s0)
+800028c4:	0440006f          	j	80002908 <_vsnprintf+0x424>
+		} else {
+			if (out && pos < n) {
+800028c8:	fbc42783          	lw	a5,-68(s0)
+800028cc:	02078463          	beqz	a5,800028f4 <_vsnprintf+0x410>
+800028d0:	fe442703          	lw	a4,-28(s0)
+800028d4:	fb842783          	lw	a5,-72(s0)
+800028d8:	00f77e63          	bgeu	a4,a5,800028f4 <_vsnprintf+0x410>
+				out[pos] = *s;
+800028dc:	fbc42703          	lw	a4,-68(s0)
+800028e0:	fe442783          	lw	a5,-28(s0)
+800028e4:	00f707b3          	add	a5,a4,a5
+800028e8:	fb442703          	lw	a4,-76(s0)
+800028ec:	00074703          	lbu	a4,0(a4)
+800028f0:	00e78023          	sb	a4,0(a5)
+			}
+			pos++;
+800028f4:	fe442783          	lw	a5,-28(s0)
+800028f8:	00178793          	addi	a5,a5,1
+800028fc:	fef42223          	sw	a5,-28(s0)
+80002900:	0080006f          	j	80002908 <_vsnprintf+0x424>
+				break;
+80002904:	00000013          	nop
+	for (; *s; s++) {
+80002908:	fb442783          	lw	a5,-76(s0)
+8000290c:	00178793          	addi	a5,a5,1
+80002910:	faf42a23          	sw	a5,-76(s0)
+80002914:	fb442783          	lw	a5,-76(s0)
+80002918:	0007c783          	lbu	a5,0(a5)
+8000291c:	be079ae3          	bnez	a5,80002510 <_vsnprintf+0x2c>
+		}
+    	}
+	if (out && pos < n) {
+80002920:	fbc42783          	lw	a5,-68(s0)
+80002924:	02078263          	beqz	a5,80002948 <_vsnprintf+0x464>
+80002928:	fe442703          	lw	a4,-28(s0)
+8000292c:	fb842783          	lw	a5,-72(s0)
+80002930:	00f77c63          	bgeu	a4,a5,80002948 <_vsnprintf+0x464>
+		out[pos] = 0;
+80002934:	fbc42703          	lw	a4,-68(s0)
+80002938:	fe442783          	lw	a5,-28(s0)
+8000293c:	00f707b3          	add	a5,a4,a5
+80002940:	00078023          	sb	zero,0(a5)
+80002944:	0280006f          	j	8000296c <_vsnprintf+0x488>
+	} else if (out && n) {
+80002948:	fbc42783          	lw	a5,-68(s0)
+8000294c:	02078063          	beqz	a5,8000296c <_vsnprintf+0x488>
+80002950:	fb842783          	lw	a5,-72(s0)
+80002954:	00078c63          	beqz	a5,8000296c <_vsnprintf+0x488>
+		out[n-1] = 0;
+80002958:	fb842783          	lw	a5,-72(s0)
+8000295c:	fff78793          	addi	a5,a5,-1
+80002960:	fbc42703          	lw	a4,-68(s0)
+80002964:	00f707b3          	add	a5,a4,a5
+80002968:	00078023          	sb	zero,0(a5)
+	}
+	return pos;
+8000296c:	fe442783          	lw	a5,-28(s0)
+}
+80002970:	00078513          	mv	a0,a5
+80002974:	04c12403          	lw	s0,76(sp)
+80002978:	05010113          	addi	sp,sp,80
+8000297c:	00008067          	ret
+
+80002980 <_vprintf>:
+
+static char out_buf[1000]; // buffer for _vprintf()
+
+static int _vprintf(const char* s, va_list vl)
+{
+80002980:	fd010113          	addi	sp,sp,-48
+80002984:	02112623          	sw	ra,44(sp)
+80002988:	02812423          	sw	s0,40(sp)
+8000298c:	03010413          	addi	s0,sp,48
+80002990:	fca42e23          	sw	a0,-36(s0)
+80002994:	fcb42c23          	sw	a1,-40(s0)
+	int res = _vsnprintf(NULL, -1, s, vl);
+80002998:	fd842683          	lw	a3,-40(s0)
+8000299c:	fdc42603          	lw	a2,-36(s0)
+800029a0:	fff00593          	li	a1,-1
+800029a4:	00000513          	li	a0,0
+800029a8:	b3dff0ef          	jal	800024e4 <_vsnprintf>
+800029ac:	fea42623          	sw	a0,-20(s0)
+	if (res+1 >= sizeof(out_buf)) {
+800029b0:	fec42783          	lw	a5,-20(s0)
+800029b4:	00178793          	addi	a5,a5,1
+800029b8:	00078713          	mv	a4,a5
+800029bc:	3e700793          	li	a5,999
+800029c0:	00e7fc63          	bgeu	a5,a4,800029d8 <_vprintf+0x58>
+		uart_puts("error: output string size overflow\n");
+800029c4:	800037b7          	lui	a5,0x80003
+800029c8:	c2878513          	addi	a0,a5,-984 # 80002c28 <panic+0x198>
+800029cc:	935ff0ef          	jal	80002300 <uart_puts>
+		while(1) {}
+800029d0:	00000013          	nop
+800029d4:	ffdff06f          	j	800029d0 <_vprintf+0x50>
+	}
+	_vsnprintf(out_buf, res + 1, s, vl);
+800029d8:	fec42783          	lw	a5,-20(s0)
+800029dc:	00178793          	addi	a5,a5,1
+800029e0:	fd842683          	lw	a3,-40(s0)
+800029e4:	fdc42603          	lw	a2,-36(s0)
+800029e8:	00078593          	mv	a1,a5
+800029ec:	800037b7          	lui	a5,0x80003
+800029f0:	00078513          	mv	a0,a5
+800029f4:	af1ff0ef          	jal	800024e4 <_vsnprintf>
+	uart_puts(out_buf);
+800029f8:	800037b7          	lui	a5,0x80003
+800029fc:	00078513          	mv	a0,a5
+80002a00:	901ff0ef          	jal	80002300 <uart_puts>
+	return res;
+80002a04:	fec42783          	lw	a5,-20(s0)
+}
+80002a08:	00078513          	mv	a0,a5
+80002a0c:	02c12083          	lw	ra,44(sp)
+80002a10:	02812403          	lw	s0,40(sp)
+80002a14:	03010113          	addi	sp,sp,48
+80002a18:	00008067          	ret
+
+80002a1c <printf>:
+
+int printf(const char* s, ...)
+{
+80002a1c:	fb010113          	addi	sp,sp,-80
+80002a20:	02112623          	sw	ra,44(sp)
+80002a24:	02812423          	sw	s0,40(sp)
+80002a28:	03010413          	addi	s0,sp,48
+80002a2c:	fca42e23          	sw	a0,-36(s0)
+80002a30:	00b42223          	sw	a1,4(s0)
+80002a34:	00c42423          	sw	a2,8(s0)
+80002a38:	00d42623          	sw	a3,12(s0)
+80002a3c:	00e42823          	sw	a4,16(s0)
+80002a40:	00f42a23          	sw	a5,20(s0)
+80002a44:	01042c23          	sw	a6,24(s0)
+80002a48:	01142e23          	sw	a7,28(s0)
+	int res = 0;
+80002a4c:	fe042623          	sw	zero,-20(s0)
+	va_list vl;
+	va_start(vl, s);
+80002a50:	02040793          	addi	a5,s0,32
+80002a54:	fcf42c23          	sw	a5,-40(s0)
+80002a58:	fd842783          	lw	a5,-40(s0)
+80002a5c:	fe478793          	addi	a5,a5,-28 # 80002fe4 <panic+0x554>
+80002a60:	fef42423          	sw	a5,-24(s0)
+	res = _vprintf(s, vl);
+80002a64:	fe842783          	lw	a5,-24(s0)
+80002a68:	00078593          	mv	a1,a5
+80002a6c:	fdc42503          	lw	a0,-36(s0)
+80002a70:	f11ff0ef          	jal	80002980 <_vprintf>
+80002a74:	fea42623          	sw	a0,-20(s0)
+	va_end(vl);
+	return res;
+80002a78:	fec42783          	lw	a5,-20(s0)
+}
+80002a7c:	00078513          	mv	a0,a5
+80002a80:	02c12083          	lw	ra,44(sp)
+80002a84:	02812403          	lw	s0,40(sp)
+80002a88:	05010113          	addi	sp,sp,80
+80002a8c:	00008067          	ret
+
+80002a90 <panic>:
+
+void panic(char *s)
+{
+80002a90:	fe010113          	addi	sp,sp,-32
+80002a94:	00112e23          	sw	ra,28(sp)
+80002a98:	00812c23          	sw	s0,24(sp)
+80002a9c:	02010413          	addi	s0,sp,32
+80002aa0:	fea42623          	sw	a0,-20(s0)
+	printf("panic: ");
+80002aa4:	800037b7          	lui	a5,0x80003
+80002aa8:	c4c78513          	addi	a0,a5,-948 # 80002c4c <panic+0x1bc>
+80002aac:	f71ff0ef          	jal	80002a1c <printf>
+	printf(s);
+80002ab0:	fec42503          	lw	a0,-20(s0)
+80002ab4:	f69ff0ef          	jal	80002a1c <printf>
+	printf("\n");
+80002ab8:	800037b7          	lui	a5,0x80003
+80002abc:	c5478513          	addi	a0,a5,-940 # 80002c54 <panic+0x1c4>
+80002ac0:	f5dff0ef          	jal	80002a1c <printf>
+	while(1){};
+80002ac4:	00000013          	nop
+80002ac8:	ffdff06f          	j	80002ac4 <panic+0x34>
